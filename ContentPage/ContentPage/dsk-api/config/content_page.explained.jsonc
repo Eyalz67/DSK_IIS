@@ -1,0 +1,174 @@
+// =====================================================================================
+//  content_page.json – ALL keys, explained
+//  FOR READING ONLY. The real file C:\Apps\dsk-api\config\content_page.json must NOT
+//  contain the // comments (JSON does not allow comments) – use content_page.example.json
+//  as the clean copy. Save as UTF-8. The file is read on every request (no restart needed).
+//  Rules: every item is followed by a comma, except the last one before } or ].
+//         In paths every \ is written \\ (so \\server\share becomes "\\\\server\\share").
+// =====================================================================================
+{
+  "title": "דף תוכן",                    // fallback page name (browser tab / print) when a tab has no label
+  "direction": "rtl",                    // "rtl" or "ltr" for all pages (default "ltr"); a tab can override it
+  "logo": "/IMG/company_logo.png",       // logo in the header and on every printed page (IIS path)
+
+  // ---------------------------------------------------------------- tabs (the tab bar)
+  "tabs": [
+    {
+      "label": "דף תוכן",                // text on the tab, also the page name
+      "page": "ContentPage.html",        // the HTML file of the tab (same folder). No "section": the first
+                                         // tab uses the top-level "fields" and "openTasks"
+      "margin": 4                        // optional: side margin of this page. A number = pixels (4 -> 4px),
+                                         // or a text like "1%" / "12px". Default 4 (very small = widest table)
+    },
+    {
+      "label": "איסוף NC",
+      "page": "Collect.html",
+      "section": "collect",              // name of the config section with this tab's settings (see "collect" below)
+      "direction": "rtl",                // optional: direction for this tab only
+      "margin": 4                        // optional: side margin of this page (see above)
+    }
+  ],
+
+  // ---------------------------------------------------------------- connection (SERVER ONLY – never sent to the browser)
+  "connection": {
+    "dsn": "DSK_SQL",                    // System ODBC DSN (64-bit) of the SQL Server
+    "uid": "dsk_reader",                 // SQL login
+    "pwd": "CHANGE_ME",                  // SQL password – this is why the real file is never put on GitHub
+    "procedure": "dbo.usp_GetAbPartTree",// procedure to run; it receives @mainpart and @mainserial
+    "queryTimeout": 60,                  // seconds the SQL query may run (default 60)
+    "loginTimeout": 15,                  // optional: seconds to connect to SQL (default 15)
+
+    "nifiCollectUrl": "http://nifi-server:9095/collect", // NiFi HandleHttpRequest address (host:port/path)
+    "nifiTimeout": 30,                   // seconds Python waits for NiFi's answer per collect (default 30)
+
+    "collectRoot": "\\\\RemoteShare.oper.local\\dp$\\EZ\\CP",
+                                         // root folder of the collected PDFs (NiFi writes, Python reads):
+                                         // <collectRoot>\<main_part>_<main_serial>\<send_command>\<send_fields values joined with _>.pdf
+                                         // the IIS server's computer account (DOMAIN\SERVER$) needs Read on it
+
+    "permits_location": "\\\\RemoteShare.oper.local\\dp$\\EZ\\Permits\\permit.pdf"
+                                         // what the Permit button opens: the full path of the PDF,
+                                         // or a folder (its PDF is opened, the newest if there are several)
+  },
+
+  "combineDelimiter": " | ",             // separator when values are joined (merged columns, details cells)
+  "progressSeconds": 3,                  // optional: how long the loading card's steps take (default 3)
+
+  // ---------------------------------------------------------------- fields of the MAIN tab (ContentPage)
+  // Only listed fields are shown.
+  "fields": [
+    {
+      "field": "Inspection_Nbr",         // column name exactly as the procedure returns it (case does not matter)
+      "alias": "דוח בחינה",              // column header (empty = the field name). Same alias = merged into one column
+      "fieldIndex": 1                    // display order
+    },
+    { "field": "Process",                         "fieldIndex": 2 },
+    { "field": "part",      "alias": "פריט",      "fieldIndex": 3 },
+    { "field": "Eqms_Item_Desc",                  "fieldIndex": 4 },
+    {
+      "field": "Clean_Lot", "alias": "Serial", "fieldIndex": 5,
+      "group": "Serial",                 // hierarchy name: fields with the same group form an expandable tree
+      "groupIndex": 1                    // level in the tree: 1 = top, 2 opens under 1 ... (same index = same level)
+    },
+    { "field": "Document",                        "group": "Serial", "groupIndex": 2 },  // level 2: shown only when a row is opened
+    { "field": "Rev",                             "group": "Serial", "groupIndex": 3 },
+    { "field": "Heter1",    "alias": "התרים",     "fieldIndex": 6 },
+    { "field": "Heter2",    "alias": "התרים" },  // same alias as Heter1 -> merged into the same column
+    { "field": "Heter3",    "alias": "התרים" }
+  ],
+
+  // ---------------------------------------------------------------- open tasks ("משימות פתוחות" + readiness ring)
+  // Leave the whole section out to hide the open tasks and the ring.
+  "openTasks": {
+    "calcPart":   "Result_Part",         // part field for the "missing serial" check
+    "calcSR":     "Result_Serial",       // a part counts as missing serial when ALL its rows have this empty
+    "calcSerial": "clean_lot",           // serial field for the "missing inspection" check
+    "calcINSP":   "Inspection_Nbr",      // inspection field (only NULL counts as missing)
+    "inspGroupBy": ["Eqms_Item", "Eqms_Item_Desc"],  // fields that define an "item" for the missing inspection check
+
+    "missingSR": {
+      "label": "סריאלי לא ידוע, לא דווחה הרכבה",     // text of this line in the open-tasks card
+      "fields": [                                    // columns of its "פרטים" details table
+        { "field": "Result_Part", "alias": "פריט" }, // field + optional alias (may be fields not in the main table)
+        { "field": "Eqms_Item_Desc" }
+      ]
+    },
+
+    "missingINSP": {
+      "label": "חסר דוח בחינה",
+      "fields": [
+        { "field": "Eqms_Item" },
+        { "field": "Eqms_Item_Desc" },
+        { "field": "clean_lot", "alias": "serial" }
+      ]
+    }
+  },
+
+  // ---------------------------------------------------------------- the COLLECT tab (name = tabs[].section)
+  "collect": {
+
+    // Columns of the Collect table (only the OK rows are shown, one row per distinct combination)
+    "fields": [
+      {
+        "field": "Eqms_Item",            // column name as the procedure returns it
+        "alias": "מק״ט",                 // column header
+        "fieldIndex": 1,                 // display order
+        "link": "https://kuku/kaka/{wo_nbr}"
+                                         // optional: the value becomes a link (opens in a new tab).
+                                         // every {field} is replaced by that field's value in the same row
+                                         // (the field does not have to be a shown column). If a {field}
+                                         // is empty in a row, that cell is plain text
+      },
+      { "field": "Eqms_Item_Desc", "alias": "תיאור",  "fieldIndex": 2 },
+      {
+        "field": "Ce_Nbr", "alias": "מסמך", "fieldIndex": 6,
+        "link": {                        // a link WITH A CASE: the URL depends on a field's value in the row
+          "case": "Qms_System",          // the field to check (does not have to be a shown column)
+          "when": {                      // value -> URL (upper/lower case and spaces are ignored)
+            "qms":  "https://qms/{Ce_id}",
+            "Eqms": "https://Eqms/{Ce_id}"
+          },
+          "else": "https://other/{Ce_id}" // optional: URL when no value matches. Without "else"
+                                         // (remove the comma before it too) there is no link for other values
+        }
+      },
+      { "field": "clean_lot",      "alias": "סריאלי", "fieldIndex": 3 },
+      {
+        "field": "Inspection_Nbr",       // a COLLECT field = has BOTH send_fields and send_command:
+        "alias": "דוח בחינה",            //   value column + collect cell right after it, under one header
+        "fieldIndex": 4,
+        "send_fields": ["Eqms_Item", "clean_lot"],
+                                         // fields sent to NiFi, in this order; the file name is their values joined with _
+                                         // (a row is sent only if all of them have a value)
+        "send_command": "COLLECT_INSPECTION",
+                                         // tells NiFi which collect this is; also the sub-folder name under collectRoot
+        "hoover_alias": "ייבא מסמך"      // optional: text in the collect cell (default "אסוף")
+      },
+      {
+        "field": "Heter1", "alias": "היתרים", "fieldIndex": 5,
+        "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_HETER", "hoover_alias": "ייבא מסמך"
+      }
+    ],
+
+    "line_button": {                     // button at the end of every row: collects all collect cells of the row
+      "label": "ייבא שורה",              // button text
+      "command": "COLLECT_ROW"           // reserved (not sent yet – each cell is sent with its own send_command)
+    },
+
+    "mainButton": {                      // toolbar button: collects every shown row, top to bottom
+      "color": "#2e7d32",                // background colour
+      "text": "ייבא את כל המסמכים",      // button text
+      "command": "COLLECT_ALL"           // reserved (not sent yet)
+    },
+
+    "book_button": {                     // toolbar button with a book icon – for future use (does nothing yet)
+      "color": "#a9805b",
+      "text": "ספר",
+      "command": "BOOK"
+    },
+
+    "Permit_button": {                   // one extra row at the end of the table with this button;
+      "label": "צפייה בהיתרים"           // it opens connection.permits_location. Leave it out = no row
+    }
+  }
+}

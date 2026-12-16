@@ -3,6 +3,7 @@ Collect tab – sending to NiFi and the collected files (used by Collect.html)
   POST /api/collect/send     -> forwards ONE record to NiFi and returns NiFi's answer (+ the file, if saved)
   POST /api/collect/status   -> for many cells: does the file exist (name, last-modified date)
   GET  /api/collect/file     -> opens one collected file (PDF) in the browser
+  GET  /api/collect/permit   -> opens the permit PDF in connection.permits_location (newest if several)
 
 Files (saved by NiFi, read here):
   <connection.collectRoot>\\<main_part>_<main_serial>\\<send_command>\\<send_fields values joined with _>.pdf
@@ -274,3 +275,35 @@ def get_file(section: str = "collect", collect_field: str = "", main_part: str =
         return fail(f"File not found: {path.name}", 404)
     # inline: the PDF opens in the browser tab instead of downloading
     return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
+
+
+# ---------------------------------------------------------------- permit PDF
+@router.get("/permit")
+def get_permit(section: str = "collect"):
+    """The Permit button: opens the PDF of connection.permits_location, which is either
+    the full path of a .pdf file, or a folder (its PDF is opened; the newest if there are several)."""
+    try:
+        cfg = load_config()
+    except Exception as e:
+        return fail(f"Cannot read config: {e}")
+    if tab_section(cfg, section) is None:
+        return fail(f"Section '{section}' is not a tab section in the config", 400)
+    folder = (cfg.get("connection") or {}).get("permits_location", "")
+    if not folder:
+        return fail("connection.permits_location is not configured", 400)
+    root = Path(folder)
+    if root.suffix.lower() == ".pdf":                 # the full path of one PDF file
+        if not root.is_file():
+            return fail(f"Permit PDF not found: {root}", 404)
+        print(f"[collect] permit: {root}", flush=True)
+        return FileResponse(root, media_type="application/pdf", filename=root.name, content_disposition_type="inline")
+    try:                                              # a folder: the PDF inside it (newest if several)
+        pdfs = [p for p in root.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"]
+    except OSError as e:               # folder missing / no permission
+        print(f"[collect] permit: cannot read {root}: {e}", flush=True)
+        return fail(f"Cannot read permits_location: {e}", 404)
+    if not pdfs:
+        return fail(f"No PDF found in {root}", 404)
+    newest = max(pdfs, key=lambda p: p.stat().st_mtime)
+    print(f"[collect] permit: {newest} ({len(pdfs)} PDF in folder)", flush=True)
+    return FileResponse(newest, media_type="application/pdf", filename=newest.name, content_disposition_type="inline")

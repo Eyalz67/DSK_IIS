@@ -1,11 +1,11 @@
 {
   "title": "דף תוכן",
-  "direction": "ltr",
+  "direction": "rtl",
   "logo": "/IMG/company_logo.png",
 
   "tabs": [
-    { "label": "דף תוכן",  "page": "ContentPage.html" },
-    { "label": "איסוף NC", "page": "Collect.html", "section": "collect" }
+    { "label": "דף תוכן",  "page": "ContentPage.html", "margin": 4 },
+    { "label": "איסוף NC", "page": "Collect.html", "section": "collect", "margin": 4 }
   ],
 
   "connection": {
@@ -16,7 +16,8 @@
     "queryTimeout": 60,
     "nifiCollectUrl": "http://nifi-server:9095/collect",
     "nifiTimeout": 30,
-    "collectRoot": "D:\\Collect"
+    "collectRoot": "D:\\Collect",
+    "permits_location": "D:\\Permits"
   },
 
   "combineDelimiter": " | ",
@@ -61,28 +62,31 @@
 
   "collect": {
     "fields": [
-      { "field": "Eqms_Item",      "alias": "מק״ט",   "fieldIndex": 1 },
+      { "field": "Eqms_Item",      "alias": "מק״ט",   "fieldIndex": 1, "link": "https://kuku/kaka/{wo_nbr}" },
       { "field": "Eqms_Item_Desc", "alias": "תיאור",  "fieldIndex": 2 },
       { "field": "clean_lot",      "alias": "סריאלי", "fieldIndex": 3 },
       { "field": "Inspection_Nbr", "alias": "דוח בחינה", "fieldIndex": 4,
-        "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_INSPECTION" },
+        "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_INSPECTION", "hoover_alias": "ייבא מסמך" },
       { "field": "Heter1",         "alias": "היתרים",  "fieldIndex": 5,
-        "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_HETER" }
+        "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_HETER", "hoover_alias": "ייבא מסמך" }
     ],
     "line_button": {
-      "label":   "אסוף שורה",
+      "label":   "ייבא שורה",
       "command": "COLLECT_ROW"
     },
 
     "mainButton": {
       "color":   "#2e7d32",
-      "text":    "אסוף הכל",
+      "text":    "ייבא את כל המסמכים",
       "command": "COLLECT_ALL"
     },
     "book_button": {
       "color":   "#a9805b",
       "text":    "ספר",
       "command": "BOOK"
+    },
+    "Permit_button": {
+      "label": "צפייה בהיתרים"
     }
   }
 }

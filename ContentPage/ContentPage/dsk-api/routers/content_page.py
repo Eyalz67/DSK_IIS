@@ -17,13 +17,32 @@ from .common import CONFIG_PATH, connect, fail, load_config, ok, tab_sections, t
 router = APIRouter(prefix="/api/contentpage", tags=["Content Page"])
 
 # procedure name cannot be a SQL parameter, so it is validated instead
+# {field} placeholders inside a field's "link" template
+LINK_FIELD_RE = re.compile(r"\{\s*([^{}]+?)\s*\}")
+
+
+
+def link_fields(link) -> list:
+    """Fields a "link" needs: the {fields} of its URL(s), plus the "case" field.
+    link is a text ".../{wo_nbr}" or {"case": "...", "when": {value: url}, "else": url}."""
+    if isinstance(link, str):
+        return LINK_FIELD_RE.findall(link)
+    if isinstance(link, dict):
+        urls = list((link.get("when") or {}).values()) + [link.get("else") or ""]
+        out = [str(link["case"]).strip()] if link.get("case") else []
+        for u in urls:
+            out += LINK_FIELD_RE.findall(str(u))
+        return out
+    return []
+
+
 PROC_NAME_RE = re.compile(r"^(\[?[A-Za-z_][A-Za-z0-9_]*\]?\.){0,2}\[?[A-Za-z_][A-Za-z0-9_]*\]?$")
 
 
 def needed_fields(cfg: dict) -> list:
     """Every SQL field any tab needs, without duplicates:
     main "fields", openTasks role fields + detail fields, and for every extra tab
-    its "fields" plus their "send_fields"."""
+    its "fields" plus their "send_fields" and the {fields} of their "link"."""
     names = [f.get("field") for f in cfg.get("fields", [])]
     ot = cfg.get("openTasks") or {}
     names += [ot.get(k) for k in ("calcPart", "calcSR", "calcSerial", "calcINSP")]
@@ -33,6 +52,7 @@ def needed_fields(cfg: dict) -> list:
             if isinstance(f, dict):
                 names.append(f.get("field"))
                 names += list(f.get("send_fields") or [])     # collect fields: what is sent to NiFi
+                names += link_fields(f.get("link"))           # "link": its {fields} and its "case" field
     for section in ("missingSR", "missingINSP"):
         names += [f.get("field") for f in (ot.get(section) or {}).get("fields", [])]
     out, seen = [], set()

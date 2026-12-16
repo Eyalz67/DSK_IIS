@@ -82,6 +82,7 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 - Save the file as **UTF-8**, because it contains Hebrew.
 - Every section and list item is followed by a comma, **except the last one** before `}` or `]`. A missing or extra comma makes the page show "Cannot load configuration".
 - The full example is `dsk-api/config/content_page.example.json`.
+- `dsk-api/config/content_page.explained.jsonc` is the same file with a comment on **every key**. It is for reading only: the real file can't contain comments.
 
 ```json
 {
@@ -99,7 +100,8 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
     "procedure": "dbo.usp_GetAbPartTree", "queryTimeout": 60,
     "nifiCollectUrl": "http://nifi-server:9095/collect",
     "nifiTimeout": 30,
-    "collectRoot": "D:\\Collect"
+    "collectRoot": "D:\\Collect",
+    "permits_location": "D:\\Permits"
   },
 
   "combineDelimiter": " | ",
@@ -132,6 +134,7 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 | `page` | The tab's HTML file, in the same folder |
 | `section` | Name of the config section holding this tab's settings. The first tab has none, because it uses the top-level `fields` and `openTasks`. |
 | `direction` | Optional, `"rtl"` or `"ltr"` for this tab only |
+| `margin` | Optional, the side margin of this page. A number means pixels (`4` → 4px); text such as `"1%"` is used as is. The default is 4px, the widest table. |
 
 - The tabs appear in config order.
 - Switching tabs keeps Main Part, Main Serial and the debug flags in the URL.
@@ -149,7 +152,8 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 | `loginTimeout` | Connection timeout in seconds (optional, default 15) |
 | `nifiCollectUrl` | Address of NiFi's **HandleHttpRequest** (host, port, path) |
 | `nifiTimeout` | Seconds Python waits for NiFi's answer (default 30) |
-| `collectRoot` | Root folder of the collected files (written by NiFi, read by Python). In JSON, `\` is written `\\`. |
+| `collectRoot` | Root folder of the collected files (written by NiFi, read by Python). In JSON, `\` is written `\\`, so a network path `\\server\share` is `"\\\\server\\share"` (or `"//server/share"`). |
+| `permits_location` | What the **Permit button** opens. Either the full path of the PDF (ends with `.pdf`), or a folder: its PDF is opened, the newest if there are several. |
 
 ### 3.4 Field keys (main tab `fields`)
 
@@ -185,7 +189,7 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 ```json
 "collect": {
   "fields": [
-    { "field": "Eqms_Item",      "alias": "מק״ט",      "fieldIndex": 1 },
+    { "field": "Eqms_Item",      "alias": "מק״ט",      "fieldIndex": 1, "link": "https://kuku/kaka/{wo_nbr}" },
     { "field": "Eqms_Item_Desc", "alias": "תיאור",     "fieldIndex": 2 },
     { "field": "clean_lot",      "alias": "סריאלי",    "fieldIndex": 3 },
     { "field": "Inspection_Nbr", "alias": "דוח בחינה", "fieldIndex": 4,
@@ -193,9 +197,10 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
     { "field": "Heter1",         "alias": "היתרים",    "fieldIndex": 5,
       "send_fields": ["Eqms_Item", "clean_lot"], "send_command": "COLLECT_HETER" }
   ],
-  "line_button": { "label": "אסוף שורה", "command": "COLLECT_ROW" },
-  "mainButton":  { "color": "#2e7d32", "text": "אסוף הכל", "command": "COLLECT_ALL" },
-  "book_button": { "color": "#a9805b", "text": "ספר",      "command": "BOOK" }
+  "line_button":   { "label": "ייבא שורה", "command": "COLLECT_ROW" },
+  "mainButton":    { "color": "#2e7d32", "text": "ייבא את כל המסמכים", "command": "COLLECT_ALL" },
+  "book_button":   { "color": "#a9805b", "text": "ספר", "command": "BOOK" },
+  "Permit_button": { "label": "צפייה בהיתרים" }
 }
 ```
 
@@ -209,6 +214,7 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 | `send_fields` | for collect | Fields sent to NiFi, **in this order**. The file name is built from their values in the same order. |
 | `send_command` | for collect | Tells NiFi which collect this is. It is also the sub-folder name. |
 | `hoover_alias` | no | Text in the collect cell. Default "אסוף". |
+| `link` | no | Makes the cell value a link. A URL template where each `{field}` is replaced by that field's value in the same row, URL-encoded. Example: `"https://kuku/kaka/{wo_nbr}"`. The `{fields}` don't have to be shown columns, because the backend returns them too. If any `{field}` is empty in a row, that cell is plain text.<br>**With a case**, `link` is an object: `{"case": "Qms_System", "when": {"qms": "https://qms/{Ce_id}", "Eqms": "https://Eqms/{Ce_id}"}, "else": "https://other/{Ce_id}"}`. The row's `case` value picks the URL from `when`, ignoring upper/lower case and spaces. With no match, `else` is used; without `else`, there is no link. |
 
 - **A field with both `send_fields` and `send_command`** is a collect field: its value column plus a collect cell right after it (to the left in RTL, to the right in LTR), both under one header.
 - **A field without both** is a plain column.
@@ -222,6 +228,7 @@ The real `content_page.json` is listed in `.gitignore` and must never be committ
 | `line_button.label` | Text of the button at the end of every row |
 | `mainButton.text` / `color` | Text and background colour of the main button in the toolbar |
 | `book_button.text` / `color` | Text and colour of the book button (📖 icon) next to it, **for future use**: it only writes a debug line for now |
+| `Permit_button.label` | Text of the permit button. It is shown in **one extra row under the table**, in the line-button column, and opens the PDF in `connection.permits_location` in a new tab. Leave it out and the row isn't shown. |
 | `*.command` | Reserved; not sent yet. Each cell is sent with its own `send_command`. |
 
 ---
@@ -304,7 +311,7 @@ The ring is screen only: it is not printed and not exported to Excel.
 | Progress card | Shown while the data loads: spinner, rolling headline, timer, step lines with ✓ and a circular progress. When the data arrives the card turns green and fades out. The steps are for display only. |
 | Tree | ↪ expands a level. **Expand all / Collapse all** apply to all groups. |
 | Filters | Excel-style ▼ on every column: a value list with counts, **(Blanks)** at the top, (Select all), search, and OK / Cancel / Clear. Filters combine across columns. **Clear filters** appears while a filter is active. |
-| Print / Download PDF | Opens the browser print dialog; for Download PDF, choose *Save as PDF*. Every printed page repeats the title, Main Part / Main Serial / date, the logo and the column headers. |
+| Print / Download PDF | Opens the browser print dialog; for Download PDF, choose *Save as PDF*. The open-tasks band and readiness circle are not printed, so the table starts right after the title block. Every printed page repeats the title, Main Part / Main Serial / date, the logo and the column headers. |
 | Orientation | **Landscape / Portrait** selector, remembered per user |
 | Fit to width | When printing, a table wider than the page is scaled down to fit. The title and logo keep their size. |
 | Download Excel | A real `.xlsx` with the filtered OK rows and all configured columns. It has a navy header, a frozen top row and Excel filters. |
@@ -338,7 +345,8 @@ The ring is screen only: it is not printed and not exported to Excel.
 | Table rows | Only the **OK rows**, one row per distinct combination of the shown values |
 | Toolbar | Main button and book button. Filters work as on the main tab. No Print, PDF, Excel or Expand / Collapse. |
 | Column headers | Stay fixed while the table scrolls inside its own box |
-| Statistics stripe | Fixed at the bottom of the window, 1.5× text size (6.4) |
+| Statistics stripe | Floating bar at the bottom of the window (6.4) |
+| Permit row | One extra row under the table with the **Permit button**, which opens the permit PDF |
 
 ### 6.2 Collect cell states
 
@@ -454,6 +462,7 @@ Responses use the shape `{ "data": ..., "error": null | "message" }`.
 | `POST /api/contentpage/run` | `content_page.py` | Body `{ "mainpart", "mainserial", "dbg" }`. Runs the procedure **once for all tabs**. Returns `{ rows, missingFields }`, and with `dbg` also `columns`. |
 | `POST /api/collect/send` | `collect_page.py` | Body `{ section, collect_field, record, main_part, main_serial, debug }`. Sends one record to NiFi. Returns `{ status, path, reason }`, plus `exists`, `file_name` and `modified` after a success. |
 | `POST /api/collect/status` | `collect_page.py` | Body `{ section, main_part, main_serial, items: [{ collect_field, record }], debug }`. Returns `{ exists, file_name, modified }` for each item, in the same order. |
+| `GET /api/collect/permit` | `collect_page.py` | Query `section`. Opens the PDF in `connection.permits_location` inline (the newest, if there are several). |
 | `GET /api/collect/file` | `collect_page.py` | Query `section`, `collect_field`, `main_part`, `main_serial`, `v` (repeated, the `send_fields` values in order). Opens the PDF inline. |
 
 - **SQL:**
@@ -461,7 +470,7 @@ Responses use the shape `{ "data": ..., "error": null | "message" }`.
   - The procedure name can't be a parameter, so it is validated with a regex.
 - **Returned fields:**
   - The main `fields`, the `openTasks` role fields, `inspGroupBy` and the details fields.
-  - For every tab section: its `fields` plus their `send_fields`.
+  - For every tab section: its `fields`, their `send_fields`, and the `{fields}` in their `link`.
   - No duplicates.
 - **`missingFields`** lists the configured fields that the procedure did not return. The page shows them as a red warning.
 - **Unicode:** all text, including `VARCHAR`, is fetched as UTF-16, so Hebrew is not turned into `?`.
@@ -543,3 +552,8 @@ curl -X POST http://localhost/api/collect/send -H "Content-Type: application/jso
 | 2026-11-24 | Line and main buttons (sequential bulk collect); light green for files found at startup |
 | 2026-11-24 | Book button; statistics stripe at the bottom; fixed column headers on the Collect tab |
 | 2026-11-25 | `collect_field` replaced by `send_fields` + `send_command` on `fields` (value + collect cell under one header); stripe 1.5×; `collectRoot` in the example config |
+| 2026-12-02 | New design on both pages: "הפקת תיק לוואי" header with "בקליק אחד", readiness card next to the open tasks, light theme, tab bar on the main page, Document / Rev columns only when opened, funnel filter icon, floating bottom bar with "✓ N מסמכים יובאו · N לא נמצאו", light-red "לא נמצא" for failed cells |
+| 2026-12-02 | `link` on Collect fields (URL template with `{field}`); Permit row + `Permit_button`; `connection.permits_location`; `GET /api/collect/permit` |
+| 2026-12-02 | Narrow side margins (full width); `content_page.explained.jsonc` |
+| 2026-12-02 | Per-tab `margin` (default 4px); `link` with `case` / `when` / `else` |
+| 2026-12-08 | Print / PDF of the main page: the open-tasks band and readiness card are not printed; the table follows the title |
